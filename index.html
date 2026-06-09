@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 导航</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --text: #e2e8f0;
+    --sub: #94a3b8;
+    --accent: #38bdf8;
+    --border: #334155;
+    --danger: #f87171;
+    --custom: #10b981;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 20px 60px;
+  }
+  header { text-align: center; margin-bottom: 40px; }
+  header h1 { font-size: 28px; font-weight: 700; letter-spacing: 2px; margin-bottom: 8px; }
+  header p { color: var(--sub); font-size: 14px; }
+
+  .toolbar {
+    max-width: 900px; width: 100%;
+    display: flex; justify-content: flex-end; margin-bottom: 10px;
+  }
+  .btn {
+    background: var(--card); border: 1px dashed var(--border);
+    color: var(--sub); padding: 8px 16px; border-radius: 8px;
+    cursor: pointer; font-size: 13px; transition: all 0.2s;
+    font-family: inherit;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Grid ── */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 16px;
+    max-width: 900px; width: 100%;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 24px 16px; text-align: center;
+    text-decoration: none; color: var(--text);
+    transition: all 0.2s ease; cursor: pointer;
+    position: relative;
+  }
+  .card:hover { border-color: var(--accent); transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(56,189,248,0.12); }
+  .card .icon { font-size: 32px; margin-bottom: 10px; display: block; }
+  .card .name { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .card .tag { font-size: 11px; color: var(--sub); }
+
+  /* custom card */
+  .card.custom { border-style: dashed; border-color: #334155; }
+  .card.custom:hover { border-color: var(--custom); box-shadow: 0 8px 25px rgba(16,185,129,0.12); }
+  .card .del {
+    position: absolute; top: 6px; right: 10px;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: transparent; border: none;
+    color: #475569; font-size: 14px; line-height: 20px;
+    cursor: pointer; display: none; transition: color 0.15s;
+  }
+  .card:hover .del { display: block; }
+  .card .del:hover { color: var(--danger); }
+
+  .add-card {
+    background: transparent; border: 2px dashed #334155;
+    border-radius: 12px; min-height: 120px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    cursor: pointer; color: #475569; transition: all 0.2s;
+    text-decoration: none;
+  }
+  .add-card:hover { border-color: #64748b; color: var(--sub); }
+  .add-card .plus { font-size: 28px; margin-bottom: 4px; }
+  .add-card .label { font-size: 13px; }
+
+  .section-title {
+    max-width: 900px; width: 100%;
+    font-size: 13px; color: var(--sub); letter-spacing: 4px;
+    margin: 40px 0 16px; padding-left: 4px;
+  }
+  .section-title:first-of-type { margin-top: 0; }
+
+  /* ── Modal ── */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100; visibility: hidden; opacity: 0; transition: 0.2s;
+  }
+  .overlay.show { visibility: visible; opacity: 1; }
+  .modal {
+    background: #1e293b; border: 1px solid #334155;
+    border-radius: 14px; padding: 28px 24px; width: 380px; max-width: 90vw;
+  }
+  .modal h3 { font-size: 16px; margin-bottom: 18px; text-align: center; }
+  .modal label { font-size: 12px; color: var(--sub); display: block; margin: 10px 0 4px; }
+  .modal input {
+    width: 100%; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid #334155; background: #0f172a; color: #e2e8f0;
+    font-size: 14px; font-family: inherit; outline: none;
+  }
+  .modal input:focus { border-color: var(--accent); }
+  .modal .actions { display: flex; gap: 10px; margin-top: 20px; }
+  .modal .actions button {
+    flex: 1; padding: 10px; border-radius: 8px;
+    font-size: 14px; cursor: pointer; font-family: inherit;
+    border: 1px solid #334155; transition: 0.15s;
+  }
+  .modal .btn-save { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 600; }
+  .modal .btn-save:hover { opacity: 0.85; }
+  .modal .btn-cancel { background: transparent; color: var(--sub); }
+  .modal .btn-cancel:hover { color: #fff; }
+
+  footer { margin-top: 60px; color: #475569; font-size: 12px; text-align: center; }
+  .hint { font-size: 11px; color: #475569; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🤖 AI 模型导航</h1>
+  <p>一个入口，直达常用的 AI 大模型</p>
+  <p class="hint">鼠标悬停卡片可删除自定义链接</p>
+</header>
+
+<div class="toolbar">
+  <button class="btn" onclick="openModal()">＋ 添加自定义链接</button>
+</div>
+
+<!-- 内置：国内 -->
+<div class="section-title">🇨🇳 国内模型</div>
+<div class="grid" id="grid-cn"></div>
+
+<!-- 内置：海外 -->
+<div class="section-title">🌍 海外模型</div>
+<div class="grid" id="grid-os"></div>
+
+<!-- 自定义区域（有链接时才显示） -->
+<div class="section-title" id="custom-title" style="display:none">⭐ 自定义链接</div>
+<div class="grid" id="grid-custom"></div>
+
+<!-- Modal -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h3>添加自定义链接</h3>
+    <label>名称 *</label>
+    <input id="inp-name" placeholder="例如：Grok" maxlength="20">
+    <label>网址 *</label>
+    <input id="inp-url" placeholder="例如：https://grok.com" maxlength="500">
+    <label>图标（Emoji）</label>
+    <input id="inp-icon" placeholder="例如：🚀（留空则默认 ⭐）" maxlength="4">
+    <label>备注</label>
+    <input id="inp-tag" placeholder="例如：xAI（留空则不显示）" maxlength="30">
+    <div class="actions">
+      <button class="btn-cancel" onclick="closeModal()">取消</button>
+      <button class="btn-save" onclick="saveLink()">保存</button>
+    </div>
+  </div>
+</div>
+
+<footer>点击卡片即可跳转 · 自定义链接存储在浏览器中 · 更新于 2025.8</footer>
+
+<script>
+// ── 内置链接 ──
+const BUILTIN = [
+  // 国内
+  { section:'cn', icon:'🌙', name:'Kimi',     url:'https://kimi.moonshot.cn',    tag:'月之暗面 · 长文本' },
+  { section:'cn', icon:'🫘', name:'豆包',     url:'https://www.doubao.com/chat/',tag:'字节跳动' },
+  { section:'cn', icon:'☁️', name:'通义千问', url:'https://tongyi.aliyun.com',    tag:'阿里巴巴' },
+  { section:'cn', icon:'🧩', name:'文心一言', url:'https://yiyan.baidu.com',      tag:'百度' },
+  { section:'cn', icon:'🔍', name:'DeepSeek', url:'https://chat.deepseek.com',    tag:'深度求索' },
+  { section:'cn', icon:'🤖', name:'智谱清言', url:'https://www.zhipuai.cn',       tag:'GLM 系列' },
+  { section:'cn', icon:'🧪', name:'百炼',     url:'https://www.dashscope.cn',      tag:'阿里云 · API 平台' },
+  { section:'cn', icon:'✨', name:'讯飞星火', url:'https://xinghuo.xfyun.cn',      tag:'科大讯飞' },
+  // 海外
+  { section:'os', icon:'🧠', name:'ChatGPT',   url:'https://chat.openai.com',       tag:'OpenAI' },
+  { section:'os', icon:'🎨', name:'Claude',    url:'https://claude.ai',             tag:'Anthropic' },
+  { section:'os', icon:'💎', name:'Gemini',    url:'https://gemini.google.com',     tag:'Google' },
+  { section:'os', icon:'🪟', name:'Copilot',   url:'https://copilot.microsoft.com', tag:'Microsoft' },
+  { section:'os', icon:'🔎', name:'Perplexity',url:'https://www.perplexity.ai',     tag:'AI 搜索引擎' },
+  { section:'os', icon:'⚡', name:'Poe',       url:'https://poe.com',               tag:'多模型聚合' },
+];
+
+// ── Load custom links from localStorage ──
+function getCustom() {
+  try { return JSON.parse(localStorage.getItem('ai-nav-custom') || '[]'); }
+  catch(e) { return []; }
+}
+function saveCustom(list) {
+  localStorage.setItem('ai-nav-custom', JSON.stringify(list));
+}
+
+// ── Render ──
+function makeCard(item, custom) {
+  const a = document.createElement('a');
+  a.className = 'card' + (custom ? ' custom' : '');
+  a.href = item.url; a.target = '_blank'; a.rel = 'noopener';
+  a.innerHTML = `<span class="icon">${item.icon||'⭐'}</span>
+    <div class="name">${esc(item.name)}</div>
+    <div class="tag">${esc(item.tag||'')}</div>`;
+  if (custom) {
+    const del = document.createElement('button');
+    del.className = 'del'; del.textContent = '✕';
+    del.onclick = (e) => { e.preventDefault(); e.stopPropagation(); removeLink(item.id); };
+    a.appendChild(del);
+  }
+  return a;
+}
+
+function esc(s) {
+  const d = document.createElement('div'); d.textContent = s; return d.innerHTML;
+}
+
+function removeLink(id) {
+  const list = getCustom().filter(l => l.id !== id);
+  saveCustom(list);
+  renderAll();
+}
+
+function renderAll() {
+  const cn = document.getElementById('grid-cn');
+  const os = document.getElementById('grid-os');
+  const customGrid = document.getElementById('grid-custom');
+  const customTitle = document.getElementById('custom-title');
+
+  cn.innerHTML = ''; os.innerHTML = ''; customGrid.innerHTML = '';
+
+  BUILTIN.forEach(b => {
+    const c = makeCard(b, false);
+    (b.section === 'cn' ? cn : os).appendChild(c);
+  });
+
+  // add-card button in CN section
+  const addCn = document.createElement('div');
+  addCn.className = 'add-card';
+  addCn.innerHTML = '<span class="plus">＋</span><span class="label">添加</span>';
+  addCn.onclick = openModal;
+  cn.appendChild(addCn);
+
+  const customList = getCustom();
+  if (customList.length > 0) {
+    customTitle.style.display = '';
+    customList.forEach(item => customGrid.appendChild(makeCard(item, true)));
+  } else {
+    customTitle.style.display = 'none';
+  }
+}
+
+// ── Modal ──
+function openModal() {
+  document.getElementById('overlay').classList.add('show');
+  document.getElementById('inp-name').focus();
+}
+function closeModal() {
+  document.getElementById('overlay').classList.remove('show');
+  ['inp-name','inp-url','inp-icon','inp-tag'].forEach(id => document.getElementById(id).value = '');
+}
+
+function saveLink() {
+  const name = document.getElementById('inp-name').value.trim();
+  let url = document.getElementById('inp-url').value.trim();
+  const icon = document.getElementById('inp-icon').value.trim() || '⭐';
+  const tag = document.getElementById('inp-tag').value.trim();
+
+  if (!name) { alert('请输入名称'); return; }
+  if (!url) { alert('请输入网址'); return; }
+  if (!/^https?:\/\//i.test(url)) { url = 'https://' + url; }
+
+  const list = getCustom();
+  list.push({ id: Date.now().toString(36), name, url, icon, tag });
+  saveCustom(list);
+  closeModal();
+  renderAll();
+}
+
+// Close modal on overlay click
+document.getElementById('overlay').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+
+// ESC to close
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') closeModal();
+});
+
+// Enter to save
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Enter' && document.getElementById('overlay').classList.contains('show')) {
+    saveLink();
+  }
+});
+
+// Initial render
+renderAll();
+</script>
+</body>
+</html>
